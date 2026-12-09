@@ -1,0 +1,9 @@
+{
+  "appId": "uz.furqon.xatoovchisi",
+  "appName": "Xato Ovchisi",
+  "webDir": "www",
+  "backgroundColor": "#FBF7F2",
+  "android": {
+    "allowMixedContent": false
+  }
+}
