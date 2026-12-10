@@ -1,0 +1,10 @@
+const assert = require('assert'), L = require('../www/logic.js'), M = require('../www/memory.js');
+const S = { sessions: [], plans: {} };
+const mk = (kind, names) => { const s = { kind, tpl: 'x', items: L.buildNodes(names.map(t => ({ t, c: ['a'] }))) }; s.items.forEach(n => n.key = n.text); M.track(s); return s; };
+const r = mk('reading', ['Section 1', 'Section 2']);
+r.items[0].children[0].text = 'b'; M.remember(S, r);
+assert.deepStrictEqual(Object.keys(S.plans), ['reading|Section 1']);
+const l = mk('listening', ['Section 1']); l.items[0].children = []; M.remember(S, l);
+assert.deepStrictEqual(S.plans['listening|Section 1'], []);
+assert.strictEqual(S.plans['reading|Section 1'][0].t, 'b');
+console.log('ok - bo‘limlar xotirasi alohida');

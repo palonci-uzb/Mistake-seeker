@@ -26,9 +26,10 @@
       S = raw ? Object.assign(blank(), JSON.parse(raw)) : blank();
     } catch (e) { S = blank(); }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* xotira to'la bo'lishi mumkin */ } }
+  function save() { if (S.plans && ui && ui.sid) PlanMemory.remember(S, curSess()); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* xotira to'la bo'lishi mumkin */ } }
   function bump() { var t = L.today(); S.activity[t] = (S.activity[t] || 0) + 1; }
   load();
+  PlanMemory.init(S);
 
   /* ============ Yordamchilar ============ */
   function esc(s) {
@@ -103,6 +104,7 @@
     v.innerHTML = views[tab]();
     renderNav();
     if (tab !== 'review') v.scrollTop = keep;
+    if (tab === 'session' && curSess()) Coach.mount(v, S, curSess(), L, save);
     var pt = $('#ptree');
     if (pt) PlanTree.mount(pt, curSess(), save, render);
     sessAfterRender();
@@ -676,15 +678,46 @@
       '<button class="btn ghost" data-act="closesheet">Bekor</button><button class="btn primary" data-act="s_create">Reja tuzishga</button>');
   }
 
-  function createSession() {
+  function planFor(t) {
+    var items = L.buildNodes(t.items);
+    items.forEach(function (n) { n.key = n.text; });
+    return items;
+  }
+  function askMemory(t) {
+    var found = planFor(t).filter(function (n) { return (S.plans[ns.skill + '|' + n.key] || []).length; }).map(function (n) { return n.key; });
+    var ex = S.plans['extra|' + ns.skill + '|' + t.name] || [];
+    if (ex.length) found.push('+');
+    return found;
+  }
+  function openMemorySheet(found) {
+    openSheet('Qaysi reja bilan boshlaymiz?', found.map(function (k, i) {
+      var chip = function (v, name) { return `<button class="chip${(ns.fresh[k] ? 1 : 0) === v ? ' on' : ''}" data-act="s_mem" data-i="${i}" data-v="${v}">${name}</button>`; };
+      return `<div class="field"><label>${k === '+' ? "Qo'shimcha qadamlarim" : esc(k)}</label><div class="chips">${chip(0, "Oxirgi o'zgarish bilan")}${chip(1, "0 dan o'zim tuzaman")}</div></div>`;
+    }).join(''), '<button class="btn ghost" data-act="closesheet">Bekor</button><button class="btn primary" data-act="s_memgo">Davom etish</button>');
+  }
+
+  function createSession(chosen) {
     var t = L.TEMPLATES[ns.skill][ns.tpl] || L.TEMPLATES[ns.skill][0];
+    if (!chosen) {
+      ns.title = ($('#ns-title') || {}).value || ns.title;
+      ns.fresh = {}; ns.found = askMemory(t);
+      if (ns.found.length) { openMemorySheet(ns.found); return; }
+    }
+    var items = planFor(t);
+    items.forEach(function (n) {
+      var saved = S.plans[ns.skill + '|' + n.key];
+      if (ns.fresh[n.key]) n.children = [];
+      else if (saved) n.children = L.buildNodes(saved);
+    });
+    if (!ns.fresh['+']) items = items.concat(L.buildNodes(S.plans['extra|' + ns.skill + '|' + t.name]));
     var title = (ns.title || '').trim() || (L.skillOf(ns.skill).name + ' · ' + t.name);
     var s = {
       id: L.uid(), created: L.today(), title: title, kind: ns.skill, min: t.min || 0,
-      items: L.buildNodes(t.items), note: '', stage: 'plan', startedAt: null, finishedAt: null, skipped: [],
+      tpl: t.name, items: items, note: '', stage: 'plan', startedAt: null, finishedAt: null, skipped: [],
       n: 40, conf: {}, estBand: null, realBand: null, raw: null, wrong: [], checked: false,
       mistakeIds: [], qIndex: 0, draft: {}
     };
+    PlanMemory.track(s);
     S.sessions.push(s);
     ns.title = '';
     save(); closeSheet();
@@ -724,25 +757,28 @@
       <button class="btn primary block" data-act="s_start"${p.total ? '' : ' disabled'}>Boshlash · ${p.total} qadam</button>${delButton(s)}`;
   }
 
-  function tickRows(list, depth) {
-    return list.map(function (n) {
-      var row;
+  var BJ = ['#FF7A6B', '#5AA9FF', '#3FC7A0', '#A58BFF', '#F2A71B', '#FF6FA3', '#22B8CF', '#8BC34A'];
+  /* Bajarish: bosqichma-bosqich "yo'l xaritasi" */
+  function tickRows(list, depth, num, color, now, single) {
+    return list.map(function (n, i) {
+      var no = num ? num + '.' + (i + 1) : String(i + 1);
+      var c = depth === (single ? 1 : 0) ? BJ[i % BJ.length] : color;
+      var kids = n.children.length, pr = L.progress([n]), isNow = n === now, row;
       if (!n.text) {
-        row = `<div class="tr" style="--d:${depth}"><input class="input" data-item="${n.id}" placeholder="Yangi bo'lak nomi, so'ng Enter"><button class="mini-btn" data-act="s_del" data-id="${n.id}" aria-label="O'chirish">✕</button></div>`;
+        row = `<div class="row"><input class="input grow" data-item="${n.id}" placeholder="Yangi bo'lak nomi, so'ng Enter"><button class="mini-btn" data-act="s_del" data-id="${n.id}" aria-label="O'chirish">✕</button></div>`;
       } else {
-        var kids = n.children.length, pr = kids ? L.progress([n]) : null;
-        row = `<div class="tk-wrap" style="--d:${depth}"><button class="tk${n.done ? ' done' : ''}${kids ? ' par' : ''}" data-act="s_toggle" data-id="${n.id}">
-          <div class="check">${svg('check')}</div><div class="grow step-t">${esc(n.text)}</div>${kids ? `<span class="time-chip">${pr.done}/${pr.total}</span>` : ''}</button>
+        row = `<div class="bj-row"><button class="bj-step${n.done ? ' done' : ''}${isNow ? ' now' : ''}${kids ? ' par' : ''}" data-act="s_toggle" data-id="${n.id}">
+          <b class="bj-dot">${n.done ? '✓' : no}</b><span class="grow">${isNow ? '<em>▶ Hozir shu</em>' : ''}${esc(n.text)}</span>${kids ? `<small>${pr.done}/${pr.total}</small>` : ''}</button>
           <button class="mini-btn" data-act="s_addchild" data-id="${n.id}" aria-label="Bo'lish">+</button></div>`;
       }
-      return row + (n.children.length ? tickRows(n.children, depth + 1) : '');
+      return `<div class="bj${depth ? '' : ' bj-top'}" style="--c:${c}">${row}${kids ? `<div class="bj-kids">${tickRows(n.children, depth + 1, no, c, now, single)}</div>` : ''}</div>`;
     }).join('');
   }
 
   function sDoing(s) {
     var p = L.progress(s.items), pct = p.total ? Math.round(p.done / p.total * 100) : 0;
     return `<div class="card"><div class="row between"><h2>Bajaring va belgilang</h2><span class="time-chip">${p.done}/${p.total}</span></div>
-      <div class="progress" style="margin:12px 0 10px"><i style="width:${pct}%"></i></div>${tickRows(s.items, 0)}
+      <div class="progress" style="margin:12px 0 10px"><i style="width:${pct}%"></i></div>${tickRows(s.items, 0, '', BJ[0], L.leaves(s.items).filter(function (n) { return !n.done; })[0], s.items.length === 1)}
       <div class="small muted" style="margin-top:8px">Qadam yonidagi + uni yana bo'laklarga bo'ladi.</div></div>
       <div class="field"><label>Bugungi yozuv (nima qildim, nima qiyin bo'ldi)</label><textarea class="textarea" id="s-note" placeholder="Qisqa yozib qo'ying...">${esc(s.note || '')}</textarea></div>
       <button class="btn primary block" data-act="s_finish">Tugatish</button>${delButton(s)}`;
@@ -951,6 +987,8 @@
       case 's_nsskill': ns.skill = id; ns.tpl = 0; openNewSession(); return;
       case 's_nstpl': ns.tpl = Number(el.getAttribute('data-i')); openNewSession(); return;
       case 's_create': createSession(); return;
+      case 's_mem': ns.fresh[ns.found[el.getAttribute('data-i')]] = el.getAttribute('data-v') === '1'; openMemorySheet(ns.found); return;
+      case 's_memgo': createSession(true); return;
       case 's_open': openSess(id); return;
       case 's_toreview': ui.review = null; go('review'); return;
       case 's_back': leaveSession(); return;
@@ -969,7 +1007,7 @@
       }
       case 's_del': L.removeNode(s.items, id); save(); sRender(); break;
       case 's_start': startSession(s); save(); sRender(true); break;
-      case 's_toggle': L.toggleNode(s.items, id); save(); sRender(); break;
+      case 's_toggle': L.toggleNode(s.items, id); if ((L.findNode(s.items, id) || {}).done) toast(Coach.tick(S)); save(); sRender(); break;
       case 's_finish':
         L.pruneEmpty(s.items);
         s.stage = L.unticked(s.items).length ? 'confirm' : 'estimate';

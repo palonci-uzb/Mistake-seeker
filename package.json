@@ -4,7 +4,7 @@
   "private": true,
   "description": "Xato Ovchisi — IELTS uchun xatolardan o'rganish ilovasi (Mistake Seeker)",
   "scripts": {
-    "test": "node tests/logic.test.js && node tests/session.test.js"
+    "test": "node tests/logic.test.js && node tests/session.test.js && node tests/memory.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

@@ -344,3 +344,25 @@ ul.plain { margin-top: 8px; font-size: 14px; font-weight: 600; }
 .pt-acts { display: flex; gap: 8px; }
 .pt .pt-acts button.main { flex: 2; color: #fff; background: var(--c); }
 .pt-acts button:disabled { opacity: .35; }
+
+/* Bajarish yo'l xaritasi */
+.bj { margin-top: 9px; }
+.bj-top { margin-top: 14px; }
+.bj-row { display: flex; gap: 7px; align-items: center; }
+.bj-step { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px; text-align: left; color: var(--ink); font: 600 15px/1.3 var(--font);
+  border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
+.bj-step.par { color: #fff; background: var(--c); border-color: var(--c); font-weight: 800; }
+.bj-dot { flex: none; min-width: 36px; height: 36px; padding: 0 5px; border-radius: 18px; display: grid; place-items: center; font-size: 13px; color: #fff; background: var(--c); }
+.bj-step.par .bj-dot { background: rgba(0,0,0,.22); }
+.bj-step span { overflow-wrap: anywhere; }
+.bj-step em { display: block; font-style: normal; font-size: 11px; font-weight: 800; color: var(--c); }
+.bj-step.done:not(.par) { opacity: .55; text-decoration: line-through; }
+.bj-step.now { border-color: var(--c); animation: bj-pulse 1.4s ease-in-out infinite; }
+.bj-step.par.now em { color: #fff; }
+.bj-kids { margin-left: 17px; padding-left: 12px; border-left: 4px solid var(--c); border-radius: 0 0 0 14px; }
+@keyframes bj-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--c) 28%, transparent); } }
+
+/* Ustoz so'zi */
+.coach { position: relative; margin: 0 0 14px; padding: 14px 16px 14px 56px; border-radius: 20px; font: 600 15px/1.45 var(--font); color: var(--ink);
+  background: color-mix(in srgb, var(--sun) 18%, var(--surface)); border: 2px solid color-mix(in srgb, var(--sun) 50%, transparent); }
+.coach::before { content: "🌱"; position: absolute; left: 16px; top: 13px; font-size: 24px; }
