@@ -1,0 +1,17 @@
+{
+  "name": "xato-ovchisi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Xato Ovchisi — IELTS uchun xatolardan o'rganish ilovasi (Mistake Seeker)",
+  "scripts": {
+    "test": "node tests/logic.test.js && node tests/session.test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.2.0"
+  }
+}

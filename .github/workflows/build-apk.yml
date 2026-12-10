@@ -1,0 +1,61 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Logika testlari
+        run: npm test
+
+      - name: Paketlarni o'rnatish
+        run: npm install
+
+      - name: Android loyihasini yaratish
+        run: npx cap add android
+
+      - name: Ikonka va splash yaratish (muvaffaqiyatsiz bo'lsa ham davom etadi)
+        run: npx capacitor-assets generate --android || echo "Ikonka yaratilmadi, standart ikonka ishlatiladi"
+
+      - name: Veb fayllarni Androidga ko'chirish
+        run: npx cap sync android
+
+      - name: APK yig'ish (debug, imzo kerak emas)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: APK nomini tayyorlash
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk XatoOvchisi.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XatoOvchisi-apk
+          path: XatoOvchisi.apk
+
+      - name: Releases bo'limiga chiqarish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Xato Ovchisi — build ${{ github.run_number }}
+          body: "Telefoningizda `XatoOvchisi.apk` faylini yuklab oching va o'rnating."
+          files: XatoOvchisi.apk
