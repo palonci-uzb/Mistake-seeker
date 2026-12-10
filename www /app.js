@@ -17,7 +17,7 @@
   ];
 
   function blank() {
-    return { mistakes: [], events: [], activity: {}, daily: {}, reframes: [], settings: { examDate: '', goal: 3 } };
+    return { mistakes: [], events: [], activity: {}, daily: {}, reframes: [], sessions: [], settings: { examDate: '', goal: 3 } };
   }
   var S;
   function load() {
@@ -65,7 +65,8 @@
     right: '<path d="m9 5 7 7-7 7"/>',
     wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/>',
     bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
-    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>'
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+    pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'
   };
   function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[name] + '</svg>'; }
 
@@ -79,6 +80,7 @@
 
   var TABS = [
     { id: 'home', name: 'Bugun', icon: 'home' },
+    { id: 'practice', name: 'Mashq', icon: 'pencil' },
     { id: 'journal', name: 'Jurnal', icon: 'book' },
     { id: 'review', name: 'Sinash', icon: 'refresh' },
     { id: 'calendar', name: 'Kalendar', icon: 'cal' },
@@ -88,7 +90,7 @@
   function renderNav() {
     var due = L.dueList(S.mistakes).length;
     $('#nav').innerHTML = TABS.map(function (t) {
-      return '<button class="nav-item' + (t.id === tab ? ' active' : '') + '" data-act="tab" data-id="' + t.id + '">' +
+      return '<button class="nav-item' + ((t.id === tab || (t.id === 'practice' && tab === 'session')) ? ' active' : '') + '" data-act="tab" data-id="' + t.id + '">' +
         svg(t.icon) + '<span>' + t.name + '</span>' +
         (t.id === 'review' && due ? '<b class="nav-badge">' + due + '</b>' : '') + '</button>';
     }).join('');
@@ -97,12 +99,13 @@
   function render() {
     var v = $('#view');
     var keep = v.scrollTop;
-    var views = { home: vHome, journal: vJournal, review: vReview, calendar: vCalendar, stats: vStats };
+    var views = { home: vHome, practice: vPractice, session: vSession, journal: vJournal, review: vReview, calendar: vCalendar, stats: vStats };
     v.innerHTML = views[tab]();
     renderNav();
     if (tab !== 'review') v.scrollTop = keep;
+    sessAfterRender();
   }
-  function go(t) { tab = t; $('#view').scrollTop = 0; render(); }
+  function go(t) { if (tab === 'session' && t !== 'session') sesLeaveQuiet(); tab = t; $('#view').scrollTop = 0; render(); }
 
   /* ============ BUGUN ============ */
   function greeting() {
@@ -139,6 +142,7 @@
           '<button class="btn primary" data-act="tab" data-id="review">Boshlash</button></div></div>'
         : '') +
 
+      sessHomeCard() +
       '<div class="grid2" style="margin-bottom:14px">' +
       '<button class="tile" data-act="add"><div class="ico" style="background:var(--coral)">' + svg('plus') + '</div><b>Xato qo\'shish</b><span>Topdingizmi? Yozib qo\'ying — bu g\'alaba.</span></button>' +
       '<button class="tile" data-act="reset"><div class="ico" style="background:var(--sky)">' + svg('wind') + '</div><b>3 daqiqalik Reset</b><span>Xafa bo\'ldingizmi? Avval nafas.</span></button>' +
@@ -180,6 +184,7 @@
     var h = '';
     if (dm[day]) h += '<i style="--c:var(--coral)"></i>';
     if (lm[day]) h += '<i style="--c:var(--mint)"></i>';
+    if (S.sessions.some(function (x) { return x.created === day; })) h += '<i style="--c:var(--lav)"></i>';
     S.events.filter(function (e) { return e.date === day; }).slice(0, 2).forEach(function (e) { h += '<i style="--c:' + e.color + '"></i>'; });
     return h;
   }
@@ -296,7 +301,7 @@
       '<button class="icon-btn" data-act="calprev" aria-label="Oldingi">' + svg('left') + '</button>' +
       '<button class="icon-btn" data-act="calnext" aria-label="Keyingi">' + svg('right') + '</button></div></div>' +
       body +
-      '<div class="legend"><span><i style="background:var(--coral)"></i>Qayta sinash</span><span><i style="background:var(--mint)"></i>Xato yozildi</span><span><i style="background:var(--sky)"></i>Reja</span><span>⭐ IELTS</span></div>' +
+      '<div class="legend"><span><i style="background:var(--coral)"></i>Qayta sinash</span><span><i style="background:var(--mint)"></i>Xato yozildi</span><span><i style="background:var(--sky)"></i>Reja</span><span><i style="background:var(--lav)"></i>Mashq</span><span>⭐ IELTS</span></div>' +
       agenda(ui.calSel, dm) + '<div class="spacer"></div>';
   }
 
@@ -325,6 +330,7 @@
       if (S.settings.examDate === day) chips += '<span class="wchip" style="--c:#FFC24B">⭐ IELTS imtihoni</span>';
       if (dm[day]) chips += '<span class="wchip" style="--c:#FF7A6B">🔁 ' + dm[day] + ' ta sinash</span>';
       if (lm[day]) chips += '<span class="wchip" style="--c:#3FC7A0">🎯 ' + lm[day] + ' ta xato</span>';
+      S.sessions.filter(function (x) { return x.created === day; }).forEach(function (x) { chips += '<span class="wchip" style="--c:#A58BFF">📝 ' + esc(x.title) + '</span>'; });
       S.events.filter(function (e) { return e.date === day; }).forEach(function (e) {
         chips += '<span class="wchip" style="--c:' + e.color + '">' + (e.time ? esc(e.time) + ' · ' : '') + esc(e.title) + '</span>';
       });
@@ -349,6 +355,10 @@
     S.mistakes.filter(function (m) { return m.created === day; }).forEach(function (m) {
       var sk = L.skillOf(m.skill);
       items += '<button class="ag" style="--c:' + sk.color + '" data-act="detail" data-id="' + m.id + '"><div class="ai">🎯</div><div class="grow"><b>' + esc(m.question.slice(0, 60)) + (m.question.length > 60 ? '…' : '') + '</b><span>' + sk.name + ' · ' + L.reasonOf(m.reason).name + '</span></div></button>';
+    });
+    S.sessions.filter(function (x) { return x.created === day; }).forEach(function (x) {
+      var pr = L.progress(x.items);
+      items += '<button class="ag" style="--c:#A58BFF" data-act="s_open" data-id="' + x.id + '"><div class="ai">' + (SKILL_ICON[x.kind] || '📝') + '</div><div class="grow"><b>' + esc(x.title) + '</b><span>' + (x.stage === 'done' ? 'Tugagan · ' + (x.mistakeIds || []).length + ' xato' : STAGE_LABEL[x.stage] + ' · ' + pr.done + '/' + pr.total) + '</span></div></button>';
     });
     S.events.filter(function (e) { return e.date === day; }).sort(function (a, b) { return (a.time || '') < (b.time || '') ? -1 : 1; }).forEach(function (e) {
       items += '<div class="ag" style="--c:' + e.color + '"><div class="ai">📌</div><div class="grow"><b>' + esc(e.title) + '</b><span>' + (e.time || 'Kun bo\'yi') + '</span></div>' +
@@ -399,6 +409,7 @@
       '<div class="kpi" style="background:linear-gradient(135deg,#A58BFF,#8A6EF0)"><div class="v">' + (s.retention === null ? '—' : s.retention + '%') + '</div><div class="l">Eslab qolish (30 kun)</div></div></div>' +
       insight +
       '<div class="card"><h2>So\'nggi 14 kun faolligi</h2><div class="hint">Xato yozish va qayta sinash</div>' + bars + '</div>' +
+      sessStatsHtml() +
       '<div class="card"><h2>Nega xato qilaman?</h2>' + reasons + '</div>' +
       '<div class="card"><h2>Qaysi bo\'limda?</h2>' + skills + '</div><div class="spacer"></div>';
   }
@@ -413,12 +424,19 @@
     if (resetTimer) { clearInterval(resetTimer); resetTimer = null; }
     var rs = $('#reset'); if (rs) rs.remove();
   }
+  var ovIgnore = 0;
   function dismiss() {
     clearOverlaysRaw();
-    if (ovPushed) { ovPushed = false; history.back(); }
+    if (ovPushed) { ovPushed = false; ovIgnore += 1; history.back(); }
   }
   window.addEventListener('popstate', function () {
-    if (ovPushed) { ovPushed = false; clearOverlaysRaw(); }
+    if (ovIgnore > 0) {
+      ovIgnore -= 1;
+      if (ovIgnore === 0 && sesWant) { sesWant = false; if (tab === 'session') enterSessionNav(); }
+      return;
+    }
+    if (ovPushed) { ovPushed = false; clearOverlaysRaw(); return; }
+    sessPop();
   });
 
   function openSheet(title, body, foot) {
@@ -550,6 +568,521 @@
       if (secs <= 0) { secs = 0; clearInterval(resetTimer); resetTimer = null; bump(); save(); }
       draw();
     }, 1000);
+  }
+
+  /* ============ MASHQ SESSIYALARI ============ */
+  var SKILL_ICON = { writing: '✍️', reading: '📖', listening: '🎧', speaking: '🗣️', other: '📝' };
+  var STAGE_LABEL = { plan: 'Reja', doing: 'Bajarilmoqda', confirm: 'Bajarilmoqda', estimate: 'Baholash', check: 'Tekshirish', mistakes: 'Xatolarni yozish', done: 'Tugadi' };
+  var STEPPER = ['Reja', 'Bajarish', 'Baho', 'Tekshirish'];
+  var ns = { skill: 'writing', tpl: 0, title: '' };
+  var sessTimer = null, sesPushed = false, sesIgnore = 0, sesWant = false;
+
+  function sessById(id) { return S.sessions.filter(function (s) { return s.id === id; })[0]; }
+  function curSess() { return ui.sid ? sessById(ui.sid) : null; }
+  function fmtBand(b) { return b == null ? '—' : Number(b).toFixed(1); }
+  function sRender(top) { render(); if (top) $('#view').scrollTop = 0; }
+  function stageIndex(st) { return st === 'plan' ? 0 : (st === 'doing' || st === 'confirm') ? 1 : st === 'estimate' ? 2 : st === 'done' ? 4 : 3; }
+  function byNewest(a, b) { return a.created < b.created ? 1 : a.created > b.created ? -1 : (b.startedAt || 0) - (a.startedAt || 0); }
+
+  function elapsed(s) {
+    if (!s.startedAt) return '0:00';
+    var sec = Math.floor((Date.now() - s.startedAt) / 1000);
+    if (sec > 6 * 3600) return '—';
+    var txt = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    return s.min ? txt + ' / ' + s.min + ' daq' : txt;
+  }
+
+  /* --- Android "orqaga" tugmasi: sessiyadan ro'yxatga qaytaradi --- */
+  function enterSessionNav() {
+    if (sesPushed) return;
+    if (ovIgnore > 0) { sesWant = true; return; }   // oyna yopilishi hali tugamagan: tugagach qo'shamiz
+    try { history.pushState({ ses: 1 }, ''); sesPushed = true; } catch (e) { /* ixtiyoriy */ }
+  }
+  function sesLeaveQuiet() {
+    sesWant = false;
+    if (sesPushed) { sesPushed = false; sesIgnore += 1; try { history.back(); } catch (e) { sesIgnore = 0; } }
+  }
+  function leaveSession() {
+    ui.confirmDel = null; sesLeaveQuiet(); tab = 'practice';
+    sRender(true);
+  }
+  function sessPop() {
+    if (sesIgnore > 0) { sesIgnore -= 1; return; }
+    sesPushed = false;
+    if (tab === 'session') { ui.confirmDel = null; tab = 'practice'; sRender(true); }
+  }
+
+  /* --- Mashq ro'yxati --- */
+  function sessCard(s) {
+    var sk = L.skillOf(s.kind), p = L.progress(s.items), sub;
+    if (s.stage === 'done') {
+      var res = [];
+      if (s.raw != null) res.push(s.raw + '/' + s.n);
+      if (s.realBand != null) res.push('band ' + fmtBand(s.realBand) + (L.isGridKind(s.kind) ? ' (taxm.)' : ''));
+      res.push((s.mistakeIds || []).length + ' xato');
+      sub = res.join(' · ');
+    } else {
+      sub = STAGE_LABEL[s.stage] + ' · ' + p.done + '/' + p.total + ' qadam';
+    }
+    return `<button class="s-card" style="--c:${sk.color}" data-act="s_open" data-id="${s.id}">
+      <div class="s-ico">${SKILL_ICON[s.kind] || '📝'}</div>
+      <div class="grow"><b>${esc(s.title)}</b><div class="small muted" style="margin-top:2px">${fmtLong(s.created)}</div>
+      <div class="small" style="margin-top:4px;font-weight:650">${sub}</div></div>
+      ${s.stage === 'done' ? '<span class="tag" style="--c:var(--mint)">✓</span>' : '<span class="time-chip">Davom</span>'}</button>`;
+  }
+
+  function howToCard() {
+    var rows = [
+      ['Reja', "Sessiyani tanlang (masalan Writing). Qadamlarni yozing, kerak bo'lsa + bilan kichik bo'laklarga bo'ling: Task 1 → Intro, Overview, Body 1…"],
+      ['Bajarish', "Har qadamni tugatgach belgilang. Biror qadam belgilanmay qolsa, ilova topshirishdan oldin aytadi."],
+      ['Baho (ixtiyoriy)', "Natijani ko'rishdan oldin: Listening va Reading'da har javobga ishonch foizi, Writing va Speaking'da taxminiy band."],
+      ['Tekshirish', "Haqiqiy natijani kiriting, so'ng xatolarni birin-ketin yozasiz. Ular o'zi Jurnalga tushadi va Sinash jadvaliga qo'shiladi."]
+    ];
+    return `<div class="card"><h2>Qanday ishlaydi?</h2><div class="how">${rows.map(function (r, i) {
+      return `<div><i>${i + 1}</i><div><b>${r[0]}</b><span>${r[1]}</span></div></div>`;
+    }).join('')}</div></div>`;
+  }
+
+  function vPractice() {
+    var act = S.sessions.filter(function (s) { return s.stage !== 'done'; }).sort(byNewest);
+    var done = S.sessions.filter(function (s) { return s.stage === 'done'; }).sort(function (a, b) { return (b.finishedAt || 0) - (a.finishedAt || 0); });
+    var html = `<div class="head"><div><h1>Mashq</h1><div class="sub">Reja, bajarish, baholash, tekshirish</div></div></div>
+      <button class="btn primary block" data-act="s_new" style="margin-bottom:16px">${svg('plus')} Yangi mashq sessiyasi</button>`;
+    if (!S.sessions.length) html += howToCard();
+    if (act.length) html += '<div class="agenda-t">Davom etayotgan</div>' + act.map(sessCard).join('');
+    if (done.length) html += '<div class="agenda-t">Tugagan</div>' + done.slice(0, 40).map(sessCard).join('');
+    if (S.sessions.length) html += howToCard();
+    return html + '<div class="spacer"></div>';
+  }
+
+  /* --- Yangi sessiya oynasi --- */
+  function openNewSession() {
+    var tpls = L.TEMPLATES[ns.skill];
+    var skills = L.SKILLS.map(function (k) {
+      return `<button class="chip${k.id === ns.skill ? ' on' : ''}" style="--c:${k.color}" data-act="s_nsskill" data-id="${k.id}">${k.name}</button>`;
+    }).join('');
+    var tp = tpls.map(function (t, i) {
+      return `<button class="chip${i === ns.tpl ? ' on' : ''}" data-act="s_nstpl" data-i="${i}">${esc(t.name)}${t.min ? ' · ' + t.min + ' daq' : ''}</button>`;
+    }).join('');
+    var t0 = tpls[ns.tpl] || tpls[0];
+    var preview = t0.items.length ? t0.items.map(function (x) { return typeof x === 'object' ? x.t : x; }).join(' · ') : "Bo'sh. Qadamlarni o'zingiz yozasiz.";
+    openSheet('Yangi sessiya',
+      `<div class="field"><label>Qaysi bo'lim?</label><div class="chips">${skills}</div></div>
+       <div class="field"><label>Shablon (keyin o'zgartira olasiz)</label><div class="chips">${tp}</div>
+       <div class="small muted" style="margin-top:8px;line-height:1.4">${esc(preview)}</div></div>
+       <div class="field"><label>Nomi (ixtiyoriy)</label><input class="input" id="ns-title" value="${esc(ns.title)}" placeholder="${esc(L.skillOf(ns.skill).name + ' · ' + t0.name)}"></div>`,
+      '<button class="btn ghost" data-act="closesheet">Bekor</button><button class="btn primary" data-act="s_create">Reja tuzishga</button>');
+  }
+
+  function createSession() {
+    var t = L.TEMPLATES[ns.skill][ns.tpl] || L.TEMPLATES[ns.skill][0];
+    var title = (ns.title || '').trim() || (L.skillOf(ns.skill).name + ' · ' + t.name);
+    var s = {
+      id: L.uid(), created: L.today(), title: title, kind: ns.skill, min: t.min || 0,
+      items: L.buildNodes(t.items), note: '', stage: 'plan', startedAt: null, finishedAt: null, skipped: [],
+      n: 40, conf: {}, estBand: null, realBand: null, raw: null, wrong: [], checked: false,
+      mistakeIds: [], qIndex: 0, draft: {}
+    };
+    S.sessions.push(s);
+    ns.title = '';
+    save(); closeSheet();
+    ui.sid = s.id; ui.confirmDel = null; tab = 'session'; enterSessionNav();
+    sRender(true);
+  }
+
+  /* --- Sessiya ekrani --- */
+  function stepperHtml(s) {
+    var idx = stageIndex(s.stage);
+    return '<div class="stepper">' + STEPPER.map(function (n, i) {
+      return `<div class="${i < idx ? 'past' : i === idx ? 'on' : ''}">${n}</div>`;
+    }).join('') + '</div>';
+  }
+
+  function vSession() {
+    var s = curSess();
+    if (!s) { tab = 'practice'; return vPractice(); }
+    var sk = L.skillOf(s.kind);
+    var body = { plan: sPlan, doing: sDoing, confirm: sConfirm, estimate: sEstimate, check: sCheck, mistakes: sMistakes, done: sDone }[s.stage](s);
+    return `<div class="head"><div class="row" style="min-width:0"><button class="icon-btn" data-act="s_back" aria-label="Orqaga">${svg('left')}</button>
+      <div style="min-width:0"><h1 style="font-size:22px;line-height:1.15">${esc(s.title)}</h1><div class="sub">${sk.name} · ${fmtLong(s.created)}</div></div></div>
+      ${s.stage === 'doing' ? `<span class="time-chip" id="s-timer">${elapsed(s)}</span>` : ''}</div>` +
+      (s.stage === 'done' ? '' : stepperHtml(s)) + body + '<div class="spacer"></div>';
+  }
+
+  function treeEditor(list, depth) {
+    return list.map(function (n) {
+      return `<div class="tr" style="--d:${depth}"><input class="input" data-item="${n.id}" value="${esc(n.text)}" placeholder="Qadam nomi">
+        <button class="mini-btn" data-act="s_addchild" data-id="${n.id}" aria-label="Ichiga bo'lak qo'shish">+</button>
+        <button class="mini-btn" data-act="s_del" data-id="${n.id}" aria-label="O'chirish">✕</button></div>` +
+        (n.children.length ? treeEditor(n.children, depth + 1) : '');
+    }).join('');
+  }
+
+  function delButton(s) {
+    return `<button class="btn danger block" data-act="s_delete" style="margin-top:10px">${ui.confirmDel === s.id ? "Aniq o'chiraymi? Yana bosing" : "Sessiyani o'chirish"}</button>`;
+  }
+
+  function sPlan(s) {
+    var p = L.progress(s.items);
+    return `<div class="card"><h2>Nima qilishim kerak?</h2>
+      <div class="hint">Bu sessiya uchun qadamlarni yozing. Yonidagi <b>+</b> qadamni yana kichik bo'laklarga bo'ladi. Boshlagandan keyin ham yangi bo'lak qo'sha olasiz.</div>
+      <div class="tree">${treeEditor(s.items, 0) || '<div class="small muted" style="padding:10px 0">Hali qadam yo\'q. Pastdan qo\'shing.</div>'}</div>
+      <div class="row"><input class="input grow" id="s-newroot" placeholder="Yangi qadam yozing..."><button class="btn ghost" data-act="s_addroot" aria-label="Qo'shish">${svg('plus')}</button></div></div>
+      <div class="field"><label>Sessiya nomi</label><input class="input" id="s-title" value="${esc(s.title)}"></div>
+      <button class="btn primary block" data-act="s_start"${p.total ? '' : ' disabled'}>Boshlash · ${p.total} qadam</button>${delButton(s)}`;
+  }
+
+  function tickRows(list, depth) {
+    return list.map(function (n) {
+      var row;
+      if (!n.text) {
+        row = `<div class="tr" style="--d:${depth}"><input class="input" data-item="${n.id}" placeholder="Yangi bo'lak nomi, so'ng Enter"><button class="mini-btn" data-act="s_del" data-id="${n.id}" aria-label="O'chirish">✕</button></div>`;
+      } else {
+        var kids = n.children.length, pr = kids ? L.progress([n]) : null;
+        row = `<div class="tk-wrap" style="--d:${depth}"><button class="tk${n.done ? ' done' : ''}${kids ? ' par' : ''}" data-act="s_toggle" data-id="${n.id}">
+          <div class="check">${svg('check')}</div><div class="grow step-t">${esc(n.text)}</div>${kids ? `<span class="time-chip">${pr.done}/${pr.total}</span>` : ''}</button>
+          <button class="mini-btn" data-act="s_addchild" data-id="${n.id}" aria-label="Bo'lish">+</button></div>`;
+      }
+      return row + (n.children.length ? tickRows(n.children, depth + 1) : '');
+    }).join('');
+  }
+
+  function sDoing(s) {
+    var p = L.progress(s.items), pct = p.total ? Math.round(p.done / p.total * 100) : 0;
+    return `<div class="card"><div class="row between"><h2>Bajaring va belgilang</h2><span class="time-chip">${p.done}/${p.total}</span></div>
+      <div class="progress" style="margin:12px 0 10px"><i style="width:${pct}%"></i></div>${tickRows(s.items, 0)}
+      <div class="small muted" style="margin-top:8px">Qadam yonidagi + uni yana bo'laklarga bo'ladi.</div></div>
+      <div class="field"><label>Bugungi yozuv (nima qildim, nima qiyin bo'ldi)</label><textarea class="textarea" id="s-note" placeholder="Qisqa yozib qo'ying...">${esc(s.note || '')}</textarea></div>
+      <button class="btn primary block" data-act="s_finish">Tugatish</button>${delButton(s)}`;
+  }
+
+  function sConfirm(s) {
+    var list = L.unticked(s.items);
+    return `<div class="warn"><h2>Topshirishga erta ✋</h2><p class="hint" style="margin:6px 0 10px">Mana bu qadamlar belgilanmay qoldi:</p>
+      <ul>${list.map(function (x) { return `<li>«${esc(x)}» qolib ketdi</li>`; }).join('')}</ul></div>
+      <button class="btn primary block" data-act="s_back2doing">Qaytib bajaraman</button>
+      <button class="btn ghost block" data-act="s_force" style="margin-top:10px">Baribir tugataman</button>`;
+  }
+
+  function bandChips(action, sel) {
+    return L.BANDS.map(function (b) {
+      return `<button class="chip${sel === b ? ' on' : ''}" style="--c:var(--sky)" data-act="${action}" data-b="${b}">${fmtBand(b)}</button>`;
+    }).join('');
+  }
+
+  function qGrid(s, mode) {
+    var out = '<div class="qgrid">';
+    for (var q = 1; q <= s.n; q++) {
+      var c = s.conf[q] || 0, bad = s.wrong.indexOf(q) > -1;
+      out += `<button class="qb${mode === 'check' ? (bad ? ' bad' : ' ok') : ''}" data-c="${c}" data-act="${mode === 'check' ? 's_wrong' : 's_conf'}" data-q="${q}">${q}${c ? `<small>${c}</small>` : ''}</button>`;
+    }
+    return out + '</div>';
+  }
+
+  function nInput(s) {
+    return `<div class="row" style="margin:12px 0"><label class="small muted" for="s-n">Savollar soni</label><input class="input" type="number" id="s-n" min="1" max="60" value="${s.n}" style="max-width:96px"></div>`;
+  }
+
+  function sEstimate(s) {
+    var est;
+    if (L.isGridKind(s.kind)) {
+      var rated = Object.keys(s.conf).length;
+      est = `<div class="card"><h2>Har javobga ishonchingiz (ixtiyoriy)</h2>
+        <div class="hint">Natijani ko'rishdan oldin: har bir javobingizga necha foiz ishonasiz? Savol raqamini bosing: 25, 50, 75, 100, so'ng o'chadi.</div>
+        ${nInput(s)}
+        <div class="chips" style="margin-bottom:12px"><span class="small muted" style="align-self:center">Hammasiga:</span>${[25, 50, 75, 100].map(function (p) { return `<button class="chip" data-act="s_fillconf" data-p="${p}">${p}%</button>`; }).join('')}<button class="chip" data-act="s_fillconf" data-p="0">Tozalash</button></div>
+        ${qGrid(s, 'est')}<div class="small muted" style="margin-top:10px">Baholangan: ${rated} / ${s.n}</div></div>`;
+    } else {
+      est = `<div class="card"><h2>Taxminiy bandingiz (ixtiyoriy)</h2>
+        <div class="hint">Yozganingizni yoki gapirganingizni o'zingiz baholang: qanday band olaman deb o'ylaysiz? Keyin haqiqiy baho bilan solishtiramiz.</div>
+        <div class="chips" style="margin-top:12px">${bandChips('s_est', s.estBand)}</div></div>`;
+    }
+    return est + `<button class="btn primary block" data-act="s_tocheck">Tekshirishni boshlash</button><div class="support">Bu bosqichni to'ldirmasangiz ham bo'ladi.</div>`;
+  }
+
+  function sCheck(s) {
+    if (L.isGridKind(s.kind)) {
+      var k = s.wrong.length, raw = s.n - k, band = L.bandFromRaw(s.kind, raw, s.n);
+      return `<div class="card"><h2>Haqiqiy natija</h2>
+        <div class="hint">Javoblarni kalit bilan solishtiring. Faqat <b>xato</b> qilganlaringizni bosing, ular qizil bo'ladi.</div>
+        ${nInput(s)}${qGrid(s, 'check')}
+        <div class="reveal" style="margin-top:14px"><div class="lbl">Natija</div><div class="val">To'g'ri: ${raw} / ${s.n} · Xato: ${k}${band != null ? ` · taxminan band ${fmtBand(band)}` : ''}</div></div>
+        ${band != null ? '<div class="small muted" style="margin-top:8px">Band Academic jadvaliga ko\'ra taxminiy. Rasmiy natija emas.</div>' : ''}</div>
+        <button class="btn primary block" data-act="s_confirmcheck">${k ? `Tasdiqlash va ${k} ta xatoni yozish` : "Hammasi to'g'ri, tasdiqlash"}</button>`;
+    }
+    var diff = '';
+    if (s.estBand != null && s.realBand != null) {
+      var d = s.estBand - s.realBand;
+      diff = `<div class="reveal" style="margin-top:14px"><div class="lbl">Baholash aniqligi</div><div class="val">Siz ${fmtBand(s.estBand)} deb kutgan edingiz, haqiqiy ${fmtBand(s.realBand)}. ${d === 0 ? 'Aniq baholadingiz.' : Math.abs(d).toFixed(1) + (d > 0 ? ' ga yuqori baholadingiz.' : ' ga past baholadingiz.')}</div></div>`;
+    }
+    return `<div class="card"><h2>Haqiqiy score (ixtiyoriy)</h2>
+      <div class="hint">O'qituvchi, AI yoki namunaviy javob bo'yicha qo'yilgan band. Bilmasangiz o'tkazib yuboring.</div>
+      <div class="chips" style="margin-top:12px">${bandChips('s_real', s.realBand)}</div>${diff}</div>
+      <button class="btn primary block" data-act="s_confirmcheck">Xatolarni birin-ketin yozish</button>`;
+  }
+
+  function sMistakes(s) {
+    var d = s.draft || {}, grid = L.isGridKind(s.kind);
+    var q = grid ? s.wrong[s.qIndex] : null, conf = grid ? (s.conf[q] || 0) : 0;
+    var chips = L.REASONS.map(function (r) {
+      return `<button class="chip${(d.reason || 'gap') === r.id ? ' on' : ''}" data-act="s_reason" data-id="${r.id}">${r.name}</button>`;
+    }).join('');
+    var top, qField, btns;
+    if (grid) {
+      top = `<div class="progress"><i style="width:${Math.round(s.qIndex / s.wrong.length * 100)}%"></i></div>
+        <div class="row between" style="margin-bottom:6px"><h2 style="font-size:19px">Xato ${s.qIndex + 1} / ${s.wrong.length}</h2><span class="tag" style="--c:#5AA9FF">${q}-savol</span></div>` +
+        (conf ? `<div class="hint" style="margin-bottom:12px">Siz bunga <b>${conf}%</b> ishongan edingiz.${L.confToLevel(conf) >= 4 ? ' ★ Yuqori ishonch bilan xato: eng kuchli o\'rganish nuqtasi.' : ''}</div>` : '');
+      qField = `<div class="field"><label>Savol haqida (ixtiyoriy)</label><input class="input" id="w-question" value="${esc(d.question || '')}" placeholder="Masalan: T/F/NG yoki map labelling"></div>`;
+      btns = `<button class="btn primary block" data-act="s_savew" data-mode="next">${s.qIndex + 1 >= s.wrong.length ? 'Saqlash va tugatish' : 'Saqlash va keyingisi'}</button>
+        <button class="btn ghost block" data-act="s_skipw" style="margin-top:10px">Bu savolni o'tkazib yuborish</button>`;
+    } else {
+      top = `<div class="row between" style="margin-bottom:6px"><h2 style="font-size:19px">${s.qIndex + 1}-xato</h2><span class="tag" style="--c:var(--lav)">${s.mistakeIds.length} ta saqlandi</span></div>
+        <div class="hint" style="margin-bottom:12px">Xatolarni birin-ketin yozamiz. Har biri Jurnalga tushadi va ertaga qayta sinaladi.</div>`;
+      qField = `<div class="field"><label>Nima xato bo'ldi? *</label><textarea class="textarea" id="w-question" placeholder="Masalan: Intro, savolni so'zma-so'z ko'chiribman">${esc(d.question || '')}</textarea></div>`;
+      btns = `<button class="btn primary block" data-act="s_savew" data-mode="more">Saqlash, yana bitta</button>
+        <div class="grid2" style="margin-top:10px"><button class="btn mint" data-act="s_savew" data-mode="end">Saqlash va tugatish</button><button class="btn ghost" data-act="s_endw">Boshqa xato yo'q</button></div>`;
+    }
+    return `<div class="card">${top}${qField}
+      <div class="field"><label>Mening javobim / yozganim</label><input class="input" id="w-mine" value="${esc(d.mine || '')}"></div>
+      <div class="field"><label>To'g'ri javob / to'g'risi *</label><input class="input" id="w-correct" value="${esc(d.correct || '')}"></div>
+      <div class="field"><label>Nega xato qildim?</label><div class="chips" id="reasonchips">${chips}</div></div>
+      <div class="field"><textarea class="textarea" id="w-why" placeholder="Aynan nimada adashdim?">${esc(d.why || '')}</textarea></div>
+      <div class="field" style="margin-bottom:0"><label>Yangi qoida (o'z so'zlarim bilan)</label><textarea class="textarea" id="w-rule" placeholder="Keyingi safar nimani eslayman?">${esc(d.rule || '')}</textarea></div></div>${btns}`;
+  }
+
+  function sDone(s) {
+    var grid = L.isGridKind(s.kind), pills = '';
+    if (grid) pills += `<span class="pill">${s.raw}/${s.n}</span>`;
+    if (s.realBand != null) pills += `<span class="pill">band ${fmtBand(s.realBand)}${grid ? ' (taxm.)' : ''}</span>`;
+    pills += `<span class="pill">🎯 ${s.mistakeIds.length} xato</span>`;
+    var cards = '', cal = L.calibration([s]);
+    if (grid && cal.rated) {
+      var hi = cal.buckets[100], line = `Siz baholagan ${cal.rated} ta savolda ~${cal.expected.toFixed(0)} ta to'g'ri kutgan edingiz, haqiqatda ${cal.actual} ta to'g'ri chiqdi.`;
+      if (hi.wrong) line += ` 100% ishonch bilan ${hi.wrong} ta xato qildingiz: aynan shular eng ko'p o'rgatadi.`;
+      cards += `<div class="insight"><div class="em">🎚️</div><div><b>Baholash aniqligi</b><p>${line}</p></div></div>`;
+    } else if (!grid && s.estBand != null && s.realBand != null) {
+      var d = s.estBand - s.realBand;
+      cards += `<div class="insight"><div class="em">🎚️</div><div><b>Baholash aniqligi</b><p>Siz ${fmtBand(s.estBand)} kutgan edingiz, haqiqiy ${fmtBand(s.realBand)}. ${d === 0 ? 'Aniq baholadingiz.' : Math.abs(d).toFixed(1) + (d > 0 ? ' ga yuqori baholadingiz.' : ' ga past baholadingiz.')}</p></div></div>`;
+    }
+    if (s.skipped && s.skipped.length) {
+      cards += `<div class="card"><h2>Belgilanmay qolganlar</h2><ul class="plain">${s.skipped.map(function (x) { return `<li>${esc(x)}</li>`; }).join('')}</ul></div>`;
+    }
+    if (s.note) cards += `<div class="card"><h2>Yozuvim</h2><p class="hint" style="white-space:pre-wrap">${esc(s.note)}</p></div>`;
+    return `<div class="hero" style="background:linear-gradient(135deg,#3FC7A0,#5AA9FF)"><div class="kicker">${esc(s.title).toUpperCase()}</div>
+      <h2>Sessiya tugadi</h2><div class="pills">${pills}</div></div>${cards}
+      ${s.mistakeIds.length ? `<div class="card"><p class="hint" style="margin:0">${s.mistakeIds.length} ta xato Jurnalga yozildi. Ertadan boshlab Sinash bo'limida chiqadi.</p></div>` : ''}
+      <button class="btn primary block" data-act="s_toreview">Sinash bo'limiga</button>
+      <button class="btn ghost block" data-act="s_back" style="margin-top:10px">Mashq ro'yxati</button>`;
+  }
+
+  /* --- Bosh sahifa kartasi va statistika --- */
+  function sessHomeCard() {
+    var act = S.sessions.filter(function (s) { return s.stage !== 'done'; }).sort(byNewest)[0];
+    var today = L.today();
+    var doneToday = S.sessions.filter(function (s) { return s.stage === 'done' && s.created === today; }).length;
+    if (act) {
+      var p = L.progress(act.items);
+      return `<div class="card"><div class="row between"><div class="grow"><h2>${esc(act.title)}</h2><div class="hint">${STAGE_LABEL[act.stage]} · ${p.done}/${p.total} qadam</div></div><button class="btn primary" data-act="s_open" data-id="${act.id}">Davom</button></div></div>`;
+    }
+    return `<div class="card"><div class="row between"><div class="grow"><h2>Mashq sessiyasi</h2><div class="hint">${doneToday ? 'Bugun ' + doneToday + ' ta sessiya tugadi. Yana bittasi?' : "Avval reja tuzing, keyin bajaring."}</div></div><button class="btn primary" data-act="s_new">Boshlash</button></div></div>`;
+  }
+
+  function sessStatsHtml() {
+    var done = S.sessions.filter(function (s) { return s.stage === 'done'; });
+    if (!done.length) return '';
+    var c = L.calibration(done), html = `<div class="card"><h2>Mashq sessiyalari</h2><div class="hint">${done.length} ta tugagan sessiya</div>`;
+    if (c.rated) {
+      html += '<div class="agenda-t" style="font-size:15px;margin:14px 0 0">Ishonchingiz qanchalik to\'g\'ri?</div>';
+      [25, 50, 75, 100].forEach(function (p) {
+        var b = c.buckets[p];
+        if (!b.n) return;
+        var acc = Math.round((b.n - b.wrong) / b.n * 100);
+        html += `<div class="hbar"><div class="top"><span>${p}% ishondim</span><span>${acc}% to'g'ri · ${b.n} ta</span></div><div class="track"><div class="fill" style="--c:var(--sky);width:${acc}%"></div></div></div>`;
+      });
+      var diff = c.expected - c.actual;
+      html += `<p class="hint" style="margin-top:12px">${diff > 1 ? `Ortiqcha ishonch: ~${c.expected.toFixed(0)} ta to'g'ri kutgansiz, haqiqatda ${c.actual} ta.` : diff < -1 ? `O'zingizni past baholayapsiz: ~${c.expected.toFixed(0)} ta kutgansiz, haqiqatda ${c.actual} ta to'g'ri.` : "Ishonchingiz haqiqatga yaqin."}</p>`;
+    }
+    if (c.bandPairs) {
+      var a = c.avgBandDiff;
+      html += `<p class="hint" style="margin-top:10px">Writing/Speaking: o'zingizni o'rtacha ${Math.abs(a).toFixed(1)} ${a > 0.05 ? 'ga yuqori' : a < -0.05 ? 'ga past' : 'band aniqlikda'} baholaysiz${a > 0.05 || a < -0.05 ? '' : '.'}</p>`;
+    }
+    var recent = done.slice().sort(function (x, y) { return (y.finishedAt || 0) - (x.finishedAt || 0); }).slice(0, 4);
+    html += '<div style="margin-top:12px">' + recent.map(sessCard).join('') + '</div>';
+    return html + '</div>';
+  }
+
+  /* --- Hodisalar --- */
+  function startSession(s) {
+    L.pruneEmpty(s.items);
+    s.stage = 'doing'; s.startedAt = s.startedAt || Date.now();
+  }
+  function finishSession(s) {
+    s.stage = 'done'; s.finishedAt = Date.now();
+    var t = L.today(), d = S.daily[t] || { steps: [false, false, false, false, false], reflection: '' };
+    d.steps[0] = true; if (s.mistakeIds.length) d.steps[1] = true;
+    S.daily[t] = d; bump(); save(); sRender(true);
+    toast('Sessiya tugadi 🎉');
+  }
+  function saveWizard() {
+    var s = curSess(), d = s.draft || {}, grid = L.isGridKind(s.kind);
+    var q = grid ? s.wrong[s.qIndex] : null, corr = (d.correct || '').trim(), qt = (d.question || '').trim();
+    if (!grid && !qt) { toast("Nima xato bo'lganini yozing"); return false; }
+    if (!corr) { toast("To'g'ri javobni yozing"); return false; }
+    var conf = grid ? (s.conf[q] || 0) : 0;
+    var m = L.newMistake({
+      skill: s.kind, reason: d.reason || 'gap',
+      question: grid ? s.title + ' · ' + q + '-savol' + (qt ? ': ' + qt : '') : s.title + ': ' + qt,
+      mine: d.mine, correct: corr, why: d.why, rule: d.rule, next: '', confidence: L.confToLevel(conf)
+    });
+    m.session = s.id; if (q) m.qno = q;
+    S.mistakes.push(m); s.mistakeIds.push(m.id); s.draft = {};
+    bump(); save();
+    return true;
+  }
+  function advanceWizard(s) {
+    s.qIndex += 1;
+    if (L.isGridKind(s.kind) && s.qIndex >= s.wrong.length) return finishSession(s);
+    save(); sRender(true);
+  }
+  function openSess(id) {
+    ui.sid = id; ui.confirmDel = null; tab = 'session'; enterSessionNav(); sRender(true);
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act^="s_"]');
+    if (!el) return;
+    var a = el.getAttribute('data-act'), id = el.getAttribute('data-id'), s = curSess();
+    var inSess = !!s && tab === 'session';
+
+    switch (a) {
+      case 's_new': openNewSession(); return;
+      case 's_nsskill': ns.skill = id; ns.tpl = 0; openNewSession(); return;
+      case 's_nstpl': ns.tpl = Number(el.getAttribute('data-i')); openNewSession(); return;
+      case 's_create': createSession(); return;
+      case 's_open': openSess(id); return;
+      case 's_toreview': ui.review = null; go('review'); return;
+      case 's_back': leaveSession(); return;
+    }
+    if (!inSess) return;
+
+    switch (a) {
+      case 's_addchild': {
+        var n = L.addNode(s.items, id, '');
+        ui.focusItem = n && n.id; save(); sRender(); break;
+      }
+      case 's_addroot': {
+        var inp = $('#s-newroot'), txt = inp ? inp.value.trim() : '';
+        if (!txt) { toast('Qadam nomini yozing'); break; }
+        L.addNode(s.items, null, txt); save(); ui.focusId = 's-newroot'; sRender(); break;
+      }
+      case 's_del': L.removeNode(s.items, id); save(); sRender(); break;
+      case 's_start': startSession(s); save(); sRender(true); break;
+      case 's_toggle': L.toggleNode(s.items, id); save(); sRender(); break;
+      case 's_finish':
+        L.pruneEmpty(s.items);
+        s.stage = L.unticked(s.items).length ? 'confirm' : 'estimate';
+        save(); sRender(true); break;
+      case 's_back2doing': s.stage = 'doing'; save(); sRender(true); break;
+      case 's_force': s.skipped = L.unticked(s.items); s.stage = 'estimate'; save(); sRender(true); break;
+      case 's_est': {
+        var b = Number(el.getAttribute('data-b'));
+        s.estBand = s.estBand === b ? null : b; save(); sRender(); break;
+      }
+      case 's_conf': {
+        var q = Number(el.getAttribute('data-q')), next = { 0: 25, 25: 50, 50: 75, 75: 100, 100: 0 }[s.conf[q] || 0];
+        if (next) s.conf[q] = next; else delete s.conf[q];
+        save(); sRender(); break;
+      }
+      case 's_fillconf': {
+        var p = Number(el.getAttribute('data-p'));
+        for (var i = 1; i <= s.n; i++) { if (p) s.conf[i] = p; else delete s.conf[i]; }
+        save(); sRender(); break;
+      }
+      case 's_tocheck': s.stage = 'check'; save(); sRender(true); break;
+      case 's_wrong': {
+        var wq = Number(el.getAttribute('data-q')), at = s.wrong.indexOf(wq);
+        if (at > -1) s.wrong.splice(at, 1); else s.wrong.push(wq);
+        save(); sRender(); break;
+      }
+      case 's_real': {
+        var rb = Number(el.getAttribute('data-b'));
+        s.realBand = s.realBand === rb ? null : rb; save(); sRender(); break;
+      }
+      case 's_confirmcheck':
+        s.checked = true; s.qIndex = 0; s.draft = {};
+        if (L.isGridKind(s.kind)) {
+          s.wrong.sort(function (x, y) { return x - y; });
+          s.raw = s.n - s.wrong.length;
+          s.realBand = L.bandFromRaw(s.kind, s.raw, s.n);
+          if (!s.wrong.length) { finishSession(s); break; }
+        }
+        s.stage = 'mistakes'; save(); sRender(true); break;
+      case 's_reason':
+        s.draft = s.draft || {}; s.draft.reason = id; save();
+        $$('#reasonchips .chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-id') === id); });
+        break;
+      case 's_savew': {
+        if (!saveWizard()) break;
+        var mode = el.getAttribute('data-mode');
+        if (mode === 'end') finishSession(s); else { advanceWizard(s); toast('Xato saqlandi 🎯'); }
+        break;
+      }
+      case 's_skipw': s.draft = {}; advanceWizard(s); break;
+      case 's_endw': finishSession(s); break;
+      case 's_delete':
+        if (ui.confirmDel !== s.id) { ui.confirmDel = s.id; sRender(); break; }
+        S.sessions = S.sessions.filter(function (x) { return x.id !== s.id; });
+        ui.sid = null; save(); leaveSession(); toast("Sessiya o'chirildi");
+        break;
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t.id === 'ns-title') { ns.title = t.value; return; }
+    var s = curSess();
+    if (!s || tab !== 'session') return;
+    if (t.hasAttribute && t.hasAttribute('data-item')) {
+      var n = L.findNode(s.items, t.getAttribute('data-item'));
+      if (n) { n.text = t.value; save(); }
+    } else if (t.id === 's-title') { s.title = t.value; save(); }
+    else if (t.id === 's-note') { s.note = t.value; save(); }
+    else if (t.id && t.id.indexOf('w-') === 0) { s.draft = s.draft || {}; s.draft[t.id.slice(2)] = t.value; save(); }
+  });
+
+  document.addEventListener('change', function (e) {
+    var t = e.target, s = curSess();
+    if (!s || tab !== 'session') return;
+    if (t.id === 's-n') {
+      var nv = Math.max(1, Math.min(60, Math.round(Number(t.value)) || 40));
+      s.n = nv;
+      Object.keys(s.conf).forEach(function (q) { if (Number(q) > nv) delete s.conf[q]; });
+      s.wrong = s.wrong.filter(function (q) { return q <= nv; });
+      save(); sRender();
+    } else if (t.hasAttribute && t.hasAttribute('data-item') && s.stage === 'doing' && t.value.trim()) {
+      sRender();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var t = e.target;
+    if (t.id === 's-newroot') { e.preventDefault(); var b = $('[data-act="s_addroot"]'); if (b) b.click(); }
+    else if (t.hasAttribute && t.hasAttribute('data-item')) { e.preventDefault(); t.blur(); }
+  });
+
+  function sessAfterRender() {
+    if (sessTimer) { clearInterval(sessTimer); sessTimer = null; }
+    var s = curSess();
+    if (tab === 'session' && s && s.stage === 'doing') {
+      sessTimer = setInterval(function () {
+        var el = $('#s-timer'), cs = curSess();
+        if (el && cs) el.textContent = elapsed(cs);
+      }, 1000);
+    }
+    var target = ui.focusItem ? $('[data-item="' + ui.focusItem + '"]') : ui.focusId ? $('#' + ui.focusId) : null;
+    ui.focusItem = null; ui.focusId = null;
+    if (target) { target.focus(); try { target.scrollIntoView({ block: 'center' }); } catch (er) { /* ixtiyoriy */ } }
   }
 
   /* ============ Hodisalar (delegatsiya) ============ */

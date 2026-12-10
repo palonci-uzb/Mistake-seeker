@@ -24,7 +24,7 @@ jobs:
           java-version: 17
 
       - name: Logika testlari
-        run: node tests/logic.test.js
+        run: npm test
 
       - name: Paketlarni o'rnatish
         run: npm install
