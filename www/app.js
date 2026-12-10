@@ -103,6 +103,8 @@
     v.innerHTML = views[tab]();
     renderNav();
     if (tab !== 'review') v.scrollTop = keep;
+    var pt = $('#ptree');
+    if (pt) PlanTree.mount(pt, curSess(), save, render);
     sessAfterRender();
   }
   function go(t) { if (tab === 'session' && t !== 'session') sesLeaveQuiet(); tab = t; $('#view').scrollTop = 0; render(); }
@@ -709,15 +711,6 @@
       (s.stage === 'done' ? '' : stepperHtml(s)) + body + '<div class="spacer"></div>';
   }
 
-  function treeEditor(list, depth) {
-    return list.map(function (n) {
-      return `<div class="tr" style="--d:${depth}"><input class="input" data-item="${n.id}" value="${esc(n.text)}" placeholder="Qadam nomi">
-        <button class="mini-btn" data-act="s_addchild" data-id="${n.id}" aria-label="Ichiga bo'lak qo'shish">+</button>
-        <button class="mini-btn" data-act="s_del" data-id="${n.id}" aria-label="O'chirish">✕</button></div>` +
-        (n.children.length ? treeEditor(n.children, depth + 1) : '');
-    }).join('');
-  }
-
   function delButton(s) {
     return `<button class="btn danger block" data-act="s_delete" style="margin-top:10px">${ui.confirmDel === s.id ? "Aniq o'chiraymi? Yana bosing" : "Sessiyani o'chirish"}</button>`;
   }
@@ -725,9 +718,8 @@
   function sPlan(s) {
     var p = L.progress(s.items);
     return `<div class="card"><h2>Nima qilishim kerak?</h2>
-      <div class="hint">Bu sessiya uchun qadamlarni yozing. Yonidagi <b>+</b> qadamni yana kichik bo'laklarga bo'ladi. Boshlagandan keyin ham yangi bo'lak qo'sha olasiz.</div>
-      <div class="tree">${treeEditor(s.items, 0) || '<div class="small muted" style="padding:10px 0">Hali qadam yo\'q. Pastdan qo\'shing.</div>'}</div>
-      <div class="row"><input class="input grow" id="s-newroot" placeholder="Yangi qadam yozing..."><button class="btn ghost" data-act="s_addroot" aria-label="Qo'shish">${svg('plus')}</button></div></div>
+      <div class="hint">Daraxt chapdan o'ngga, yuqoridan pastga o'qiladi: 1 → 2 → 3. Har bir rang alohida tarmoq.</div>
+      <div id="ptree"></div></div>
       <div class="field"><label>Sessiya nomi</label><input class="input" id="s-title" value="${esc(s.title)}"></div>
       <button class="btn primary block" data-act="s_start"${p.total ? '' : ' disabled'}>Boshlash · ${p.total} qadam</button>${delButton(s)}`;
   }

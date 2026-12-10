@@ -319,3 +319,28 @@ ul.plain { margin-top: 8px; font-size: 14px; font-weight: 600; }
 .tr .input { font-size: 14.5px; padding: 10px; text-overflow: ellipsis; }
 .mini-btn { width: 33px; height: 33px; }
 .tk-wrap { margin-left: calc(var(--d, 0) * 14px); }
+
+/* Reja daraxti */
+.pt { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; }
+.pt.full { position: fixed; inset: 0; z-index: 40; margin: 0; padding: calc(var(--safe-top) + 10px) 10px calc(var(--safe-bottom) + 10px); background: var(--bg); }
+.pt-stage { position: relative; height: 52vh; min-height: 320px; overflow: hidden; touch-action: none; border-radius: 18px; perspective: 1100px;
+  background: radial-gradient(circle, var(--line) 1.5px, transparent 1.5px) 0 0 / 22px 22px, var(--surface-2); }
+.pt.full .pt-stage { flex: 1; height: auto; min-height: 0; }
+.pt-tilt { position: absolute; inset: 0; transition: transform .35s; }
+.pt-tilt.d3 { transform: rotateX(16deg) scale(.96); }
+.pt-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pt-world svg { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke-linecap: round; opacity: .75; }
+.pt-node { position: absolute; width: 176px; height: 56px; display: flex; align-items: center; gap: 7px; padding: 4px 9px; text-align: left; border: 0; border-radius: 15px; color: #fff; background: var(--c);
+  box-shadow: 0 6px 0 color-mix(in srgb, var(--c) 60%, #000), 0 14px 18px rgba(0,0,0,.2); font: 700 13px/1.2 var(--font); }
+.pt-node i { font-style: normal; font-size: 11px; padding: 3px 6px; border-radius: 8px; background: rgba(0,0,0,.24); }
+.pt-node span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.pt-node.root { background: #3B3846; --c: #3B3846; }
+.pt-node.sel { outline: 4px solid var(--ink); outline-offset: 2px; }
+.pt-tools { display: flex; gap: 8px; }
+.pt-tools button, .pt-acts button { flex: 1; min-height: 44px; border: 0; border-radius: 13px; background: var(--surface-2); color: var(--ink); font: 700 16px var(--font); }
+.pt.full .pt-tools button, .pt.full .pt-acts button { background: var(--surface); }
+.pt-bar { display: flex; flex-direction: column; gap: 8px; }
+.pt-bar .input { border-left: 8px solid var(--c); }
+.pt-acts { display: flex; gap: 8px; }
+.pt .pt-acts button.main { flex: 2; color: #fff; background: var(--c); }
+.pt-acts button:disabled { opacity: .35; }

@@ -23,29 +23,51 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Loyiha papkasini topish
+        run: |
+          if [ -f XatoOvchisi.zip ]; then
+            mkdir -p "$RUNNER_TEMP/loyiha"
+            unzip -q -o XatoOvchisi.zip -d "$RUNNER_TEMP/loyiha"
+            ROOT="$RUNNER_TEMP/loyiha"
+          else
+            ROOT="$GITHUB_WORKSPACE"
+          fi
+          PKG=$(find "$ROOT" -name package.json -not -path '*/node_modules/*' | awk '{print length, $0}' | sort -n | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$PKG" ]; then
+            echo "::error::package.json topilmadi. XatoOvchisi.zip faylini repozitoriyga yuklang."
+            ls -laR "$GITHUB_WORKSPACE"
+            exit 1
+          fi
+          echo "APP_DIR=$(dirname "$PKG")" >> "$GITHUB_ENV"
+
       - name: Logika testlari
+        working-directory: ${{ env.APP_DIR }}
         run: npm test
 
       - name: Paketlarni o'rnatish
+        working-directory: ${{ env.APP_DIR }}
         run: npm install
 
       - name: Android loyihasini yaratish
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap add android
 
       - name: Ikonka va splash yaratish (muvaffaqiyatsiz bo'lsa ham davom etadi)
+        working-directory: ${{ env.APP_DIR }}
         run: npx capacitor-assets generate --android || echo "Ikonka yaratilmadi, standart ikonka ishlatiladi"
 
       - name: Veb fayllarni Androidga ko'chirish
+        working-directory: ${{ env.APP_DIR }}
         run: npx cap sync android
 
       - name: APK yig'ish (debug, imzo kerak emas)
-        working-directory: android
+        working-directory: ${{ env.APP_DIR }}/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
       - name: APK nomini tayyorlash
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk XatoOvchisi.apk
+        run: cp "$APP_DIR/android/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/XatoOvchisi.apk"
 
       - uses: actions/upload-artifact@v4
         with:
