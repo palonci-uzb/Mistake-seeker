@@ -1,39 +1,54 @@
 /* Reja daraxti: tarmoqli, rangli, suriladigan va kattalashadigan xarita */
 (function () {
   var COL = ['#FF7A6B', '#5AA9FF', '#3FC7A0', '#A58BFF', '#F2A71B', '#FF6FA3', '#22B8CF', '#8BC34A'];
-  var W = 176, H = 56, GX = 46, GY = 14;
+  var W = 200, H = 56, GX = 46, GY = 14;
   var st = {};
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
   function mount(host, s, save, render) {
     var v = st.id === s.id ? st : (st = { id: s.id, x: 0, y: 0, k: 1, sel: null, full: false, d3: true, fit: true });
-    var nodes = [], links = [], row = 0, maxD = 0;
+    var nodes = [], links = [], maxD = 0;
     var root = { id: null, text: s.title, children: s.items };
     // bitta asosiy bo'lim bo'lsa, ranglar uning ichidagi tarmoqlarga beriladi
     var colorAt = s.items.length === 1 ? 2 : 1;
 
-    (function place(n, d, num, color, parent, list, i) {
-      var it = { n: n, d: d, num: num, c: color, x: d * (W + GX), list: list, i: i };
+    host.innerHTML = '';
+    host.className = 'pt' + (v.full ? ' full' : '');
+    var probe = el('button', 'pt-node'); probe.style.visibility = 'hidden';
+    var pi = el('i', '', '1.1.1'), ps = el('span'); probe.appendChild(pi); probe.appendChild(ps); host.appendChild(probe);
+    var bottom = 0;
+    (function place(n, d, num, color, parent, list, i, top) {
+      ps.textContent = n.text || 'Yangi qadam';
+      var it = { n: n, d: d, num: num, c: color, x: d * (W + GX), list: list, i: i, h: Math.max(H, probe.offsetHeight) };
       maxD = Math.max(maxD, d);
-      var ys = n.children.map(function (c, j) {
+      var mark = nodes.length, linkMark = links.length, y = top, kids = [];
+      n.children.forEach(function (c, j) {
         var cd = d + 1;
         var cc = cd === colorAt ? COL[j % COL.length] : (cd < colorAt ? '#6B6878' : color);
-        return place(c, cd, num ? num + '.' + (j + 1) : String(j + 1), cc, it, n.children, j).y;
+        var r = place(c, cd, num ? num + '.' + (j + 1) : String(j + 1), cc, it, n.children, j, y);
+        kids.push(r.it); y = r.end + GY;
       });
-      it.y = ys.length ? (ys[0] + ys[ys.length - 1]) / 2 : row++ * (H + GY);
-      nodes.push(it);
+      var end = kids.length ? y - GY : top + it.h;
+      if (kids.length) {
+        var mid = (kids[0].y + kids[0].h / 2 + kids[kids.length - 1].y + kids[kids.length - 1].h / 2) / 2;
+        it.y = mid - it.h / 2;
+        // uzun ota blok qo'shni tarmoqqa chiqib ketmasin
+        if (it.y < top) { var dy = top - it.y; nodes.slice(mark).forEach(function (k) { k.y += dy; }); it.y = top; end += dy; }
+        end = Math.max(end, it.y + it.h);
+      } else it.y = top;
+      nodes.push(it); bottom = Math.max(bottom, end);
       if (parent) links.push([parent, it]);
-      return it;
-    })(root, 0, '', '#6B6878', null, null, 0);
+      return { it: it, end: end };
+    })(root, 0, '', '#6B6878', null, null, 0, 0);
+    host.removeChild(probe);
 
-    var width = maxD * (W + GX) + W, height = Math.max(1, row) * (H + GY) - GY;
+    var width = maxD * (W + GX) + W, height = Math.max(H, bottom);
     host.className = 'pt' + (v.full ? ' full' : '');
-    host.innerHTML = '';
     var stage = el('div', 'pt-stage'), tilt = el('div', 'pt-tilt' + (v.d3 ? ' d3' : '')), world = el('div', 'pt-world');
     var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('width', width); svg.setAttribute('height', height);
     links.forEach(function (l) {
-      var a = l[0], b = l[1], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, m = (x1 + x2) / 2;
+      var a = l[0], b = l[1], x1 = a.x + W, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2, m = (x1 + x2) / 2;
       var p = document.createElementNS(NS, 'path');
       p.setAttribute('d', 'M' + x1 + ' ' + y1 + 'C' + m + ' ' + y1 + ' ' + m + ' ' + y2 + ' ' + x2 + ' ' + y2);
       p.setAttribute('stroke', b.c); p.setAttribute('stroke-width', Math.max(3, 9 - b.d * 2));
@@ -64,7 +79,7 @@
     function fit(all) {
       var sw = stage.clientWidth, sh = stage.clientHeight;
       v.k = Math.max(all ? 0.25 : 0.68, Math.min(1.1, (sw - 24) / width, (sh - 24) / height));
-      v.x = Math.max(12, (sw - width * v.k) / 2); v.y = height * v.k + 24 > sh && !all ? sh / 2 - (nodes[nodes.length - 1].y + H / 2) * v.k : (sh - height * v.k) / 2; apply();
+      v.x = Math.max(12, (sw - width * v.k) / 2); v.y = height * v.k + 24 > sh && !all ? sh / 2 - (nodes[nodes.length - 1].y + nodes[nodes.length - 1].h / 2) * v.k : (sh - height * v.k) / 2; apply();
     }
     function redraw() { mount(host, s, save, render); }
     function commit() { save(); render(); }
@@ -72,7 +87,11 @@
       var b = el('button', cls || '', label); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title);
       b.onclick = fn; parent.appendChild(b); return b;
     }
-    function add(parentId) { v.sel = L.addNode(s.items, parentId, '').id; v.focus = true; v.fit = true; commit(); }
+    function add(parentId) {
+      var at = nodes.filter(function (k) { return k.n.id === parentId; })[0] || nodes[nodes.length - 1];
+      v.anchor = { id: at.n.id, x: v.x + at.x * v.k, y: v.y + at.y * v.k };
+      v.sel = L.addNode(s.items, parentId, '').id; commit();
+    }
 
     var tools = el('div', 'pt-tools');
     btn(tools, '+', 'Kattalashtirish', function () { zoom(1.25, stage.clientWidth / 2, stage.clientHeight / 2); });
@@ -86,9 +105,11 @@
     if (selected) {
       var n = selected.n, list = selected.list, i = selected.i;
       bar.style.setProperty('--c', selected.c);
-      var inp = el('input', 'input'); inp.value = n.text; inp.placeholder = 'Qadam nomi';
-      inp.oninput = function () { n.text = inp.value; selected.label.textContent = n.text || 'Yangi qadam'; save(); };
-      inp.onkeydown = function (e) { if (e.key === 'Enter') inp.blur(); };
+      var inp = el('textarea', 'input'); inp.rows = 1; inp.value = n.text; inp.placeholder = 'Qadam nomi';
+      inp.oninput = function () { n.text = inp.value; selected.label.textContent = n.text || 'Yangi qadam'; grow(); save(); };
+      var grow = function () { inp.style.height = 'auto'; inp.style.height = inp.scrollHeight + 2 + 'px'; };
+      inp.onchange = redraw;
+      inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
       bar.appendChild(inp);
       var acts = el('div', 'pt-acts'); bar.appendChild(acts);
       var move = function (d) { list.splice(i, 1); list.splice(i + d, 0, n); commit(); };
@@ -97,7 +118,7 @@
       btn(acts, '↓', 'Keyinga surish', function () { move(1); }).disabled = i === list.length - 1;
       btn(acts, '🗑', 'O\'chirish', function () {
         if (n.children.length && v.del !== n.id) { v.del = n.id; this.textContent = 'Shoxlari bilan?'; return; }
-        L.removeNode(s.items, n.id); v.sel = null; v.fit = true; commit();
+        L.removeNode(s.items, n.id); v.sel = null; commit();
       });
     } else {
       bar.appendChild(el('div', 'small muted', 'Blokni bosing: nomlash, shox qo\'shish, tartiblash. Barmoq bilan suring, ikki barmoq bilan kattalashtiring.'));
@@ -132,14 +153,19 @@
     };
     stage.onwheel = function (e) { e.preventDefault(); var r = stage.getBoundingClientRect(); zoom(e.deltaY < 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top); };
 
-    if (v.fit) { v.fit = false; fit(false); } else apply();
+    if (v.fit) { v.fit = false; fit(false); } else {
+      var a = v.anchor && nodes.filter(function (k) { return k.n.id === v.anchor.id; })[0];
+      if (a) { v.x = v.anchor.x - a.x * v.k; v.y = v.anchor.y - a.y * v.k; }
+      apply();
+    }
+    v.anchor = null;
+    if (selected) grow();
     if (selected) {
       // tanlangan blok ekrandan chiqib qolmasin
       var sx = v.x + selected.x * v.k, sy = v.y + selected.y * v.k;
-      if (sx < 0 || sy < 0 || sx + W * v.k > stage.clientWidth || sy + H * v.k > stage.clientHeight) {
-        v.x = stage.clientWidth / 2 - (selected.x + W / 2) * v.k; v.y = stage.clientHeight / 2 - (selected.y + H / 2) * v.k; apply();
+      if (sx < 0 || sy < 0 || sx + W * v.k > stage.clientWidth || sy + selected.h * v.k > stage.clientHeight) {
+        v.x = stage.clientWidth / 2 - (selected.x + W / 2) * v.k; v.y = stage.clientHeight / 2 - (selected.y + selected.h / 2) * v.k; apply();
       }
-      if (v.focus) { v.focus = false; bar.querySelector('input').focus({ preventScroll: true }); }
     }
   }
   var L = window.MS;

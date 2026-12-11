@@ -103,10 +103,11 @@
     var views = { home: vHome, practice: vPractice, session: vSession, journal: vJournal, review: vReview, calendar: vCalendar, stats: vStats };
     v.innerHTML = views[tab]();
     renderNav();
-    if (tab !== 'review') v.scrollTop = keep;
     if (tab === 'session' && curSess()) Coach.mount(v, S, curSess(), L, save);
     var pt = $('#ptree');
     if (pt) PlanTree.mount(pt, curSess(), save, render);
+    if (tab === 'session' && curSess() && curSess().stage !== 'done') Cards.mount(v, S, curSess(), save, render, openSheet);
+    if (tab !== 'review') v.scrollTo({ top: keep, behavior: 'instant' });
     sessAfterRender();
   }
   function go(t) { if (tab === 'session' && t !== 'session') sesLeaveQuiet(); tab = t; $('#view').scrollTop = 0; render(); }
